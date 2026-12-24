@@ -44,6 +44,18 @@ KataGo を Google Colaboratory 上で GPU 実行し、クリック操作でき�
 - **スクショ読み込み (LOAD IMAGE) は SGF を作って `loadsgf` の経路に流す**。手順番号が 1〜N で欠けなく読めたときだけ手順にする (欠け = 途中で石が取られていて復元できない)。それ以外は `AB`/`AW` + `PL` の盤面だけの SGF。KataGo はルートの `PL` を次の手番に使うので、Python 側の手番も `PL` から合わせる。番号は tesseract で 1 石ずつ読むので並列に起動し、**`OMP_THREAD_LIMIT=1` を付ける** (付けないと互いに CPU を奪い合って 1 石数秒かかる) (#40)
 - JS への状態受け渡しは base64 経由 (`invokeFunction` の戻り値は text/plain の repr で、手動アンエスケープはクォートやバックスラッシュで壊れる) (#8)
 
+## 棋譜解析セル (`kg_start` / `kg_status` / `kg_result` / `kg_stop`)
+
+「6. 終了処理」の前にある 2 セル (#51)。盤面 GUI の KataGo (GTP) とは別に `katago analysis` を 1 つ起動し、棋譜 1 局ぶんの局面をまとめて投げる。
+
+- **関数名・引数・`print` する文字の形は変えない**。Claude が Colab MCP の `execute_code` から呼んで出力を読む。結果は戻り値ではなく標準出力に出す
+- 設定は `katago/analysis.cfg` にエンジン起動のたびに書き出す。`reportAnalysisWinratesAs = BLACK` なので勝率・目数差は常に黒から見た値 (GTP 側の `gtp.cfg` は `SIDETOMOVE`)
+- `KG_POSITIONS` / `KG_THREADS` / `KG_BATCH` は `kg_start` のたびに見て、前回と違えばエンジンを起動し直す
+- `kg_start` は盤面 GUI の常時解析を止める (`game.stop_analysis()`)。再開は盤面で手を動かしたとき
+- **盤面 GUI の勝率とは定義が違う**。GUI は上位 5 候補のうち一番高い勝率、解析セルは局面全体 (`rootInfo`) の勝率。比べるなら解析結果の「次の手の行の候補」の勝率と比べる
+- 「終了処理」セルは先に `kg_stop(quit=True)` を呼び、そのあと psutil で残りを掃除する。psutil だけでも解析エンジンは止まるが、途中の解析が「中止」ではなく「エラー: KataGo が終了しました (終了コード -15)」になる
+- **GPU の無い環境でも本物の KataGo で試せる**。CPU 版 (`katago-v1.18.1-eigenavx2-linux-x64.zip`。v1.18.2 には eigen 版の配布が無い) と、KataGo リポジトリの `cpp/tests/models/g170-b6c96-s175395328-d26788732.bin.gz` (約 4MB) の組み合わせで、120 手・30 visits が数秒で終わる。セルのソースをノートブックから取り出して `exec` し、`model_file_name` だけ先に定義する
+
 ## KataGo の設定・モデル
 
 - `gtp.cfg` は Colab L4 基準。`numSearchThreads = 12` / `nnMaxBatchSize = 6` は L4 + tf3-b11c768 での `benchmark -tune` 実測の推奨値 (#30。旧 b28 では 24 だった #11)。v1.18 の `-tune` はバッチサイズ (スレッド数の半分) も推奨する。GPU やモデル構造が変わったら再計測を促す。T4 + tf3 では 5 スレッドが推奨されたが、12 スレッド / バッチ 6 の既定値との速度差は 2% 未満 (約 265〜270 visits/s。L4 の約 4 割) なので既定値は共通のままにしている (#35)
