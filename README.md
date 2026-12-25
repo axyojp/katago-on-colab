@@ -52,6 +52,8 @@ L4 でも十分です。
 | 3. ベンチマーク (任意) | 動作確認。スキップ可 |
 | 4. 設定の自動調整 (任意) | 最適なスレッド数とバッチサイズを計測。表示された推奨値を 2 の `numSearchThreads` と `nnMaxBatchSize` に反映して再実行 |
 | 5. 実行 | KataGo を起動して GUI を表示 |
+| 棋譜解析の準備 (任意) | 棋譜 (SGF) を 1 局まとめて解析する関数を用意。実行しただけでは解析は始まりません |
+| 棋譜を解析する (任意) | SGF を選んで解析し、全手の勝率・目数差・候補手を文字で表示 |
 | 6. 終了処理 | 使い終わったら実行してプロセスを掃除 |
 
 **3. GUI の使い方**
@@ -67,7 +69,29 @@ L4 でも十分です。
 - **GPU 表示**: 情報パネル下部に GPU の種類と使用率。使用率が緑 (30%以上) なら解析が正常に働いています
 - **勝率バー**: 白地に黒い部分が黒の勝率です
 
-**4. 終わったら**
+**4. 棋譜 (SGF) を 1 局まとめて解析する (任意)**
+
+1 局ぶんの棋譜を渡すと、全手の勝率・目数差・損した目数・候補手を文字で出します。盤面 GUI とは別の KataGo (解析エンジン) が動くので、「5. 実行」を飛ばして「1. インストール」の後すぐに使うこともできます。
+
+1. 「棋譜解析の準備」セルを実行します (1 回だけ)
+2. 「棋譜を解析する」セルを実行し、表示されたボタンから SGF ファイルを選びます。`SGF_FILE` に Colab 上のファイルのパスを書いておくこともできます (盤面 GUI の LOAD SGF で読んだ棋譜は `./logs/imported.sgf`)
+3. 終わると「損が大きい手」の一覧と全手の表が表示され、同じ内容が `./logs/kaiseki_*.txt` に保存されます。`DOWNLOAD` にチェックを入れておくと、そのファイルをダウンロードします
+
+- **結果の見方**: 勝率は常に黒の勝率、`B+3.5` は黒が 3.5 目リード (`W+` は白リード)。「損」はその手で打った側が失った目数、「候補」はその手を打つ前の局面での有力な手で、`*` が実際に打った手です
+- **読みの量**: `VISITS` (既定 500) が 1 局面あたりの読みの量です。増やすほど正確になり、時間がかかります
+- **盤面 GUI との関係**: 解析を始めると、GPU を取り合わないように盤面 GUI の常時解析が止まります。盤面で手を進めるか戻すと再開します。盤面 GUI の勝率は一番有力な候補手の勝率なので、この表の勝率 (局面全体の勝率) と数 % ずれることがあります
+- **速さの調整**: 「棋譜解析の準備」セルの `KG_POSITIONS` (同時に解析する局面数)・`KG_THREADS` (1 局面あたりのスレッド数)・`KG_BATCH` (バッチサイズ) を変えて実行し直すと、次の解析から反映されます
+
+セルを使わずに、関数を直接呼ぶこともできます (別のセルや、Colab MCP の `execute_code` から)。
+
+| 関数 | 内容 |
+|---|---|
+| `kg_start(棋譜, visits=500)` | 解析を裏で始めてすぐ戻ります。棋譜は SGF の文字列かファイルのパス。`moves=(40, 60)` でその手数だけ、`komi=6.5` / `rules="japanese"` で棋譜の値を上書き |
+| `kg_status(wait=0)` | 進み具合を表示します。`wait=60` なら終わるまで最大 60 秒待ちます |
+| `kg_result(first=1, last=None, cands=3)` | 結果を表示します。途中でも、そこまでの分を表示します |
+| `kg_stop(quit=False)` | 解析を中止します。`quit=True` なら解析エンジンも終了して GPU メモリを空けます |
+
+**5. 終わったら**
 
 「6. 終了処理」セルを実行し、Colab の「ランタイム」→「ランタイムを接続解除して削除」を実行してください (接続中はコンピューティングユニットを消費し続けます)。
 
@@ -160,6 +184,8 @@ On the first run you may see "Warning: This notebook was not authored by Google"
 | 3. Benchmark (optional) | Sanity check. Can be skipped |
 | 4. Auto-tune (optional) | Measures the optimal thread count and batch size. Apply the suggested values to `numSearchThreads` and `nnMaxBatchSize` in step 2 and rerun it |
 | 5. Execution | Starts KataGo and shows the GUI |
+| SGF Analysis: Setup (optional) | Defines the functions that analyze a whole game record (SGF). Running it does not start an analysis |
+| Analyze SGF (optional) | Pick an SGF and get the win rate, score lead and candidate moves for every move as text |
 | 6. Cleanup | Run when you are done to terminate the engine |
 
 **3. Using the GUI**
@@ -175,7 +201,29 @@ On the first run you may see "Warning: This notebook was not authored by Google"
 - **GPU indicator**: The bottom of the info panel shows the GPU model and utilization. Green utilization (30%+) means the analysis is working properly
 - **Win rate bar**: The black portion of the bar is Black's win rate
 
-**4. When you are done**
+**4. Analyzing a whole game record (SGF) (optional)**
+
+Give it one game record and it prints the win rate, score lead, points lost and candidate moves for every move as text. It runs a separate KataGo (the analysis engine), so you can also skip "5. Execution" and use it right after "1. Installation".
+
+1. Run the "SGF Analysis: Setup" cell (once)
+2. Run the "Analyze SGF" cell and pick an SGF file with the button that appears. You can also put the path of a file on Colab in `SGF_FILE` (a game loaded with LOAD SGF in the board GUI is at `./logs/imported.sgf`)
+3. When it finishes, it shows the list of the biggest mistakes and a table of all moves, and saves the same text to `./logs/kaiseki_*.txt`. Check `DOWNLOAD` to download that file
+
+- **Reading the result**: The win rate is always Black's. `B+3.5` means Black leads by 3.5 points (`W+` means White leads). 損 is the points lost by the player who made that move, and 候補 lists the strongest moves in the position before it; `*` marks the move actually played. The output text is in Japanese
+- **Search depth**: `VISITS` (default 500) is the amount of search per position. More is more accurate and slower
+- **With the board GUI**: Starting an analysis stops the continuous analysis of the board GUI so the two do not compete for the GPU. It resumes when you play or take back a move on the board. The board GUI shows the win rate of its best candidate move, so it can differ by a few percent from the win rate in this table (the win rate of the position as a whole)
+- **Tuning the speed**: Change `KG_POSITIONS` (positions analyzed at once), `KG_THREADS` (threads per position) and `KG_BATCH` (batch size) in the "SGF Analysis: Setup" cell and run it again; the next analysis uses them
+
+You can also call the functions directly, from another cell or from `execute_code` of the Colab MCP.
+
+| Function | Description |
+|---|---|
+| `kg_start(sgf, visits=500)` | Starts the analysis in the background and returns at once. `sgf` is SGF text or a file path. `moves=(40, 60)` analyzes only those moves; `komi=6.5` / `rules="japanese"` override the values in the SGF |
+| `kg_status(wait=0)` | Prints the progress. `wait=60` waits up to 60 seconds for it to finish |
+| `kg_result(first=1, last=None, cands=3)` | Prints the result. While it is still running, prints what is done so far |
+| `kg_stop(quit=False)` | Stops the analysis. `quit=True` also quits the analysis engine and frees its GPU memory |
+
+**5. When you are done**
 
 Run the "6. Cleanup" cell, then use "Runtime" → "Disconnect and delete runtime" (a connected runtime keeps consuming compute units).
 
